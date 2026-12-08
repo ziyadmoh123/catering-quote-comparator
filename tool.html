@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Catering Quote Comparator</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: #f2f4ed;
+      --ink: #182d25;
+      --muted: #465b52;
+      --line: #d3ded6;
+      --accent: #1e6049;
+      --forest: #163b31;
+      --white: #fff;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--canvas);
+      color: var(--ink);
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(1088px, calc(100% - 48px)); margin: 0 auto; padding: 52px 0; }
+    header { margin: 0 0 30px; }
+    h1, .result h2 { font-family: Georgia, serif; font-weight: 400; }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.6rem); letter-spacing: -.055em; line-height: 1.08; }
+    header p { margin: 12px 0 0; color: var(--muted); line-height: 1.5; }
+    .workspace { display: grid; grid-template-columns: 1.15fr .85fr; gap: 20px; align-items: start; }
+
+    form, .result { border-radius: 20px; padding: 26px; min-width: 0; }
+    form { background: var(--white); border: 1px solid var(--line); }
+    fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+    fieldset + fieldset { margin-top: 22px; }
+    legend { padding: 0; font-size: .94rem; font-weight: 750; margin-bottom: 9px; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    label { display: block; margin-bottom: 5px; color: var(--muted); font-size: .84rem; font-weight: 600; }
+    .input { position: relative; }
+    .prefix { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    input {
+      width: 100%; height: 42px; padding: 0 11px; color: var(--ink);
+      border: 1px solid #98ada0; border-radius: 7px; background: #fcfdfa;
+      font: inherit; font-variant-numeric: tabular-nums;
+    }
+    input::placeholder { color: #556a60; opacity: 1; }
+    .money input { padding-inline-start: 28px; }
+    input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    input[aria-invalid="true"] { border-color: #9e3427; }
+    .input-help, .error { margin: 16px 0 0; font-size: .84rem; line-height: 1.45; }
+    .input-help { color: var(--muted); }
+    .error { color: #902a20; font-weight: 650; }
+    button {
+      width: 100%; min-height: 46px; margin-top: 16px; border: 0; border-radius: 8px;
+      color: var(--white); background: var(--accent); cursor: pointer;
+      font: inherit; font-weight: 700;
+    }
+    button:hover { background: #164b39; }
+
+    .result { background: var(--forest); color: var(--white); }
+    .result h2 { margin: 0; font-size: 1.9rem; letter-spacing: -.035em; }
+    .summary { min-height: 48px; margin: 8px 0 16px; color: #e7f2e9; line-height: 1.45; font-weight: 600; }
+    .quotes { display: grid; gap: 10px; }
+    .quote { border-radius: 11px; padding: 15px; background: #224a3e; border: 1px solid #547165; }
+    .quote h3 { margin: 0; color: #e3eeea; font-size: .9rem; font-weight: 650; }
+    .amount { margin: 3px 0 4px; font-size: 1.78rem; font-weight: 720; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .budget { margin: 0; color: #e3eeea; min-height: 1.28em; font-size: .87rem; }
+    .budget.within { color: #c9f2b4; }
+    .budget.over { color: #ffd4bd; }
+    .formula { margin: 16px 0 0; color: #d5e8de; font-size: .83rem; line-height: 1.45; }
+
+    @media (max-width: 740px) {
+      main { width: min(500px, calc(100% - 32px)); padding: 30px 0; }
+      .workspace { grid-template-columns: 1fr; gap: 14px; }
+    }
+    @media (max-width: 390px) {
+      form, .result { padding: 18px; }
+      .fields { gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Catering Quote Comparator</h1>
+      <p>Compare two quotes for the same event and see which fits your food budget.</p>
+    </header>
+
+    <div class="workspace">
+      <form id="quote-form" autocomplete="off" novalidate>
+        <fieldset>
+          <legend>Event details</legend>
+          <div class="fields">
+            <div>
+              <label for="attendees">Attendee count</label>
+              <input id="attendees" type="text" inputmode="numeric" placeholder="75" required>
+            </div>
+            <div>
+              <label for="budget">Food budget (USD)</label>
+              <div class="input money">
+                <span class="prefix" aria-hidden="true">$</span>
+                <input id="budget" type="text" inputmode="decimal" placeholder="1050.00" data-field="Food budget" required>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Vendor A</legend>
+          <div class="fields">
+            <div>
+              <label for="a-price">Price per attendee</label>
+              <div class="input money">
+                <span class="prefix" aria-hidden="true">$</span>
+                <input id="a-price" type="text" inputmode="decimal" placeholder="12.50" data-field="Vendor A price per attendee" required>
+              </div>
+            </div>
+            <div>
+              <label for="a-fee">Fixed fee</label>
+              <div class="input money">
+                <span class="prefix" aria-hidden="true">$</span>
+                <input id="a-fee" type="text" inputmode="decimal" placeholder="100.00" data-field="Vendor A fixed fee" required>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Vendor B</legend>
+          <div class="fields">
+            <div>
+              <label for="b-price">Price per attendee</label>
+              <div class="input money">
+                <span class="prefix" aria-hidden="true">$</span>
+                <input id="b-price" type="text" inputmode="decimal" placeholder="11.90" data-field="Vendor B price per attendee" required>
+              </div>
+            </div>
+            <div>
+              <label for="b-fee">Fixed fee</label>
+              <div class="input money">
+                <span class="prefix" aria-hidden="true">$</span>
+                <input id="b-fee" type="text" inputmode="decimal" placeholder="175.00" data-field="Vendor B fixed fee" required>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <p class="input-help">Enter amounts like 12.50 or 1,050.00. Use 0 if a vendor has no fixed fee.</p>
+        <p class="error" id="form-error" role="alert" hidden></p>
+        <noscript><p class="error">Enable JavaScript in your browser to compare quotes.</p></noscript>
+        <button type="submit">Compare quotes</button>
+      </form>
+
+      <section class="result" aria-labelledby="result-heading">
+        <h2 id="result-heading">Quote comparison</h2>
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <p class="summary" id="summary">Enter all six values to compare your quotes.</p>
+          <div class="quotes">
+            <article class="quote">
+              <h3>Vendor A total</h3>
+              <p class="amount" id="a-total">—</p>
+              <p class="budget" id="a-status"></p>
+            </article>
+            <article class="quote">
+              <h3>Vendor B total</h3>
+              <p class="amount" id="b-total">—</p>
+              <p class="budget" id="b-status"></p>
+            </article>
+          </div>
+        </div>
+        <p class="formula">Total = attendees × price per attendee + fixed fee.</p>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    'use strict';
+
+    const form = document.querySelector('#quote-form');
+    const summary = document.querySelector('#summary');
+    const error = document.querySelector('#form-error');
+    const attendeeInput = document.querySelector('#attendees');
+    const moneyInputs = form.querySelectorAll('[inputmode="decimal"]');
+    const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+    let invalidField = null;
+    let hasComparison = false;
+
+    function parseAttendees(value) {
+      const wholeNumber = value.trim();
+      if (!/^\d{1,6}$/.test(wholeNumber) || Number(wholeNumber) === 0) return null;
+      return Number(wholeNumber);
+    }
+
+    function parseCents(value) {
+      const match = /^(\d{1,7}|\d{1,3}(?:,\d{3}){1,2})(?:\.(\d{1,2}))?$/.exec(value.trim());
+      if (!match) return null;
+      const dollars = match[1].replace(/,/g, '');
+      if (dollars.length > 7) return null;
+      const cents = Number((match[2] || '').padEnd(2, '0'));
+      return Number(dollars) * 100 + cents;
+    }
+
+    function formatCents(cents) {
+      return currency.format(cents / 100);
+    }
+
+    function clearError() {
+      if (!invalidField) return;
+      invalidField.removeAttribute('aria-invalid');
+      invalidField.removeAttribute('aria-errormessage');
+      invalidField = null;
+      error.hidden = true;
+      error.textContent = '';
+    }
+
+    function reportError(input, message) {
+      invalidField = input;
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-errormessage', error.id);
+      error.hidden = false;
+      error.textContent = message;
+      input.focus();
+    }
+
+    function showQuote(vendor, total, budget) {
+      const status = document.getElementById(vendor + '-status');
+      const withinBudget = total <= budget;
+      document.getElementById(vendor + '-total').textContent = formatCents(total);
+      status.textContent = withinBudget ? 'Within budget' : 'Over budget';
+      status.className = 'budget ' + (withinBudget ? 'within' : 'over');
+    }
+
+    function clearQuote(vendor) {
+      const status = document.getElementById(vendor + '-status');
+      document.getElementById(vendor + '-total').textContent = '—';
+      status.textContent = '';
+      status.className = 'budget';
+    }
+
+    form.addEventListener('input', (event) => {
+      if (event.target === invalidField) clearError();
+      if (!hasComparison) return;
+      clearQuote('a');
+      clearQuote('b');
+      summary.textContent = 'Inputs changed. Compare quotes again for updated results.';
+      hasComparison = false;
+    });
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      clearError();
+
+      const attendees = parseAttendees(attendeeInput.value);
+      if (attendees === null) {
+        reportError(attendeeInput, 'Enter an attendee count from 1 to 999,999 in whole numbers.');
+        return;
+      }
+
+      const amounts = [];
+      for (const input of moneyInputs) {
+        const cents = parseCents(input.value);
+        if (cents === null) {
+          reportError(input, input.dataset.field + ' needs an amount from $0 to $9,999,999.99 with up to two decimal places.');
+          return;
+        }
+        amounts.push(cents);
+      }
+
+      const [budget, priceA, feeA, priceB, feeB] = amounts;
+      // The input limits keep even the largest total inside JavaScript's safe integer range.
+      const totalA = attendees * priceA + feeA;
+      const totalB = attendees * priceB + feeB;
+
+      showQuote('a', totalA, budget);
+      showQuote('b', totalB, budget);
+      if (totalA === totalB) {
+        summary.textContent = 'Both quotes have the same total.';
+      } else {
+        const vendor = totalA < totalB ? 'Vendor A' : 'Vendor B';
+        summary.textContent = vendor + ' costs ' + formatCents(Math.abs(totalA - totalB)) + ' less.';
+      }
+      hasComparison = true;
+    });
+  </script>
+</body>
+</html>
